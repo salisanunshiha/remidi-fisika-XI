@@ -1,169 +1,574 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ujian Remidi Fisika Kelas XI - SMAN 9 Surabaya</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-  <!-- HEADER BAR -->
-  <header class="topbar">
-    <div class="brand">
-      <span class="badge-school">SMA NEGERI 9 SURABAYA</span>
-      <h1>Ujian Remidi Fisika — Kelas XI</h1>
-    </div>
-    <div id="exam-hud" class="hud hidden">
-      <div class="hud-item">
-        <span class="hud-label">Percobaan</span>
-        <span id="attempt-display" class="hud-value">1 / 3</span>
-      </div>
-      <div class="hud-item">
-        <span class="hud-label">Sisa Waktu</span>
-        <span id="timer-display" class="hud-value timer">45:00</span>
-      </div>
-      <div class="hud-item">
-        <span class="hud-label">Pelanggaran</span>
-        <span id="violation-badge" class="hud-value violation">0 / 3</span>
-      </div>
-    </div>
-  </header>
+// ============================================================================
+// KONFIGURASI UTAMA (KELAS XI - MAKSIMAL 3 KALI PERCOBAAN)
+// ============================================================================
+const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycby8fvqDAM0C99AnJlqgDyK7rGGWWk3ieQ3rA3_sknZpanX_uuu8gmwRwlm7TB1dfkCq/exec";
+const EXAM_DURATION_SEC = 45 * 60; // 45 menit
+const MAX_VIOLATIONS = 3;
+const MAX_ATTEMPTS = 3; // Maksimal 3 kali percobaan per siswa
+const TOTAL_EXAM_QUESTIONS = 25;
+const TEACHER_PIN = "123456";
+const STORAGE_KEY = "sman9_remidi_fisika_xi_state_v2";
 
-  <!-- SCREEN 1: LOGIN IDENTITAS -->
-  <main id="screen-login" class="container">
-    <div class="card login-card">
-      <h2>Identitas Peserta Ujian Remidi</h2>
-      <p class="subtitle">Materi: Dinamika Gerak, Momentum-Impuls, Tumbukan, Torsi, Fluida Statis &amp; Dinamis</p>
+// ============================================================================
+// STATE APLIKASI
+// ============================================================================
+let state = {
+  status: "login", // login | active | submitted
+  student: null,
+  attemptsUsed: 0,
+  selectedQuestions: [],
+  currentIndex: 0,
+  answers: {},
+  doubts: {},
+  violations: 0,
+  endTime: null,
+  result: null
+};
 
-      <div class="rules-box">
-        <strong>Tata Tertib &amp; Sistem Keamanan Ujian:</strong>
-        <ul>
-          <li>Jumlah soal: <strong>25 butir acak</strong> dari 50 bank soal (Waktu: <strong>45 menit</strong>).</li>
-          <li>Kesempatan mengerjakan maksimal <strong>3 kali percobaan</strong>.</li>
-          <li>Ujian berjalan dalam mode <strong>Layar Penuh (Fullscreen)</strong>. Dilarang berpindah tab atau keluar layar penuh.</li>
-          <li><strong>3 kali pelanggaran</strong> dalam satu sesi menyebabkan sesi ujian tersebut otomatis dikumpulkan.</li>
-        </ul>
-      </div>
+let timerInterval = null;
+let isSubmitting = false;
 
-      <form id="login-form">
-        <div class="form-group">
-          <label for="student-name">Nama Lengkap Siswa</label>
-          <input type="text" id="student-name" required placeholder="Contoh: Ahmad Dani Pratama" />
-        </div>
+function playAlarmSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(620, ctx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
+  } catch (e) {}
+}
 
-        <div class="form-row">
-          <div class="form-group">
-            <label for="student-class">Kelas</label>
-            <select id="student-class" required>
-              <option value="">-- Pilih Kelas --</option>
-              <option value="XI-1">XI-1</option>
-              <option value="XI-2">XI-2</option>
-              <option value="XI-3">XI-3</option>
-              <option value="XI-4">XI-4</option>
-              <option value="XI-5">XI-5</option>
-              <option value="XI-6">XI-6</option>
-              <option value="XI-7">XI-7</option>
-              <option value="XI-8">XI-8</option>
-              <option value="XI-9">XI-9</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="student-absen">Nomor Absen</label>
-            <input type="number" id="student-absen" min="1" max="45" required placeholder="1 - 40" />
-          </div>
-        </div>
+function enterFullscreen() {
+  const el = document.documentElement;
+  if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+}
 
-        <button type="submit" class="btn btn-primary btn-block">Mulai Ujian Remidi (Percobaan 1 dari 3)</button>
-      </form>
-    </div>
-  </main>
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
 
-  <!-- SCREEN 2: AREA UJIAN -->
-  <main id="screen-exam" class="container exam-layout hidden">
-    <section class="question-panel card">
-      <div class="q-header">
-        <span id="q-number-label" class="q-badge">Soal 1 dari 25</span>
-        <span id="q-type-label" class="q-type-badge">Pilihan Ganda</span>
-      </div>
+function loadState() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) {
+    try {
+      state = JSON.parse(raw);
+    } catch (e) {}
+  }
+}
 
-      <div id="q-stimulus" class="stimulus-box"></div>
-      <div id="q-text" class="question-text"></div>
-      <div id="q-options" class="options-container"></div>
+// ============================================================================
+// SAMPLING ACAK PROPORSIONAL 25 SOAL DARI 50 BANK SOAL
+// ============================================================================
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
-      <div class="q-footer">
-        <button type="button" id="btn-prev" class="btn btn-secondary">&larr; Sebelumnya</button>
-        <label class="doubt-toggle">
-          <input type="checkbox" id="chk-doubt" />
-          <span>Ragu-ragu</span>
-        </label>
-        <button type="button" id="btn-next" class="btn btn-secondary">Selanjutnya &rarr;</button>
-      </div>
-    </section>
+function buildRandomExamQuestions() {
+  const byTopic = {};
+  QUESTION_BANK.forEach(q => {
+    if (!byTopic[q.topic]) byTopic[q.topic] = [];
+    byTopic[q.topic].push(q);
+  });
 
-    <aside class="sidebar-panel card">
-      <div id="student-mini-info" class="mini-info"></div>
-      <h3>Navigasi Nomor Soal</h3>
-      <div id="nav-grid" class="nav-grid"></div>
-      <div class="legend">
-        <span><i class="dot answered"></i> Dijawab</span>
-        <span><i class="dot doubt"></i> Ragu</span>
-        <span><i class="dot empty"></i> Kosong</span>
-      </div>
-      <button type="button" id="btn-submit-exam" class="btn btn-danger btn-block">Kumpulkan Jawaban</button>
-    </aside>
-  </main>
+  const topics = Object.keys(byTopic);
+  let picked = [];
+  const perTopic = Math.floor(TOTAL_EXAM_QUESTIONS / topics.length);
 
-  <!-- SCREEN 3: HASIL & KONTROL PERCOBAAN -->
-  <main id="screen-result" class="container hidden">
-    <div class="card result-card">
-      <h2>Hasil Ujian Remidi</h2>
-      <p id="result-student-info" class="subtitle"></p>
+  topics.forEach(t => {
+    const shuffled = shuffleArray(byTopic[t]);
+    picked.push(...shuffled.slice(0, perTopic));
+  });
 
-      <div class="score-box">
-        <span id="result-attempt-label" class="score-label">Nilai Percobaan Ke-1</span>
-        <div id="final-score-display" class="score-number">-</div>
-        <div id="final-status-display" class="status-badge">Menghitung...</div>
-      </div>
+  if (picked.length < TOTAL_EXAM_QUESTIONS) {
+    const pickedIds = new Set(picked.map(q => q.id));
+    const remaining = shuffleArray(QUESTION_BANK.filter(q => !pickedIds.has(q.id)));
+    picked.push(...remaining.slice(0, TOTAL_EXAM_QUESTIONS - picked.length));
+  }
 
-      <p id="lock-notice-text" class="lock-notice">
-        Kunci jawaban dan pembahasan tidak ditampilkan demi keamanan soal.
-      </p>
+  return shuffleArray(picked).map(q => {
+    const clone = JSON.parse(JSON.stringify(q));
+    if (clone.type === "pg" || clone.type === "pgk") {
+      clone.options = shuffleArray(clone.options);
+    } else if (clone.type === "jodoh") {
+      clone.rightOptions = shuffleArray(clone.rightOptions);
+    }
+    return clone;
+  });
+}
 
-      <div style="display:flex; flex-direction:column; gap:10px; align-items:center;">
-        <button type="button" id="btn-retry-exam" class="btn btn-primary btn-block hidden">
-          Coba Lagi (Sisa Kesempatan)
-        </button>
-        <button type="button" id="btn-teacher-unlock" class="btn btn-outline">
-          Reset Perangkat (Khusus Guru)
-        </button>
-      </div>
-    </div>
-  </main>
+function startNewAttempt() {
+  isSubmitting = false;
+  state.attemptsUsed = (state.attemptsUsed || 0) + 1;
+  state.selectedQuestions = buildRandomExamQuestions();
+  state.status = "active";
+  state.currentIndex = 0;
+  state.answers = {};
+  state.doubts = {};
+  state.violations = 0;
+  state.endTime = Date.now() + EXAM_DURATION_SEC * 1000;
+  state.result = null;
+  saveState();
 
-  <!-- MODAL PERINGATAN ANTI-CHEAT -->
-  <div id="modal-warning" class="modal-backdrop hidden">
-    <div class="modal-box warning-border">
-      <h3>Peringatan Keamanan Ujian!</h3>
-      <p id="warning-message">Anda terdeteksi meninggalkan layar ujian.</p>
-      <p id="warning-counter-text" class="warning-count">Pelanggaran: 1 / 3</p>
-      <button type="button" id="btn-resume-fullscreen" class="btn btn-primary">Kembali ke Layar Penuh</button>
-    </div>
-  </div>
+  const btnSubmit = document.getElementById("btn-submit-exam");
+  btnSubmit.disabled = false;
+  btnSubmit.textContent = "Kumpulkan Jawaban";
 
-  <!-- MODAL PIN GURU -->
-  <div id="modal-pin" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <h3>Otorisasi Guru</h3>
-      <p>Masukkan PIN Guru untuk mereset seluruh riwayat percobaan di perangkat ini:</p>
-      <input type="password" id="teacher-pin-input" placeholder="Masukkan PIN Guru" />
-      <div class="modal-actions">
-        <button type="button" id="btn-cancel-pin" class="btn btn-secondary">Batal</button>
-        <button type="button" id="btn-confirm-pin" class="btn btn-primary">Buka Kunci</button>
-      </div>
-    </div>
-  </div>
+  enterFullscreen();
+  resumeActiveExam();
+}
 
-  <script src="questions.js"></script>
-  <script src="script.js"></script>
-</body>
-</html>
+// ============================================================================
+// INISIALISASI & ROUTING LAYAR
+// ============================================================================
+document.addEventListener("DOMContentLoaded", () => {
+  loadState();
+  bindSecurityEvents();
+  bindUIEvents();
+
+  if (state.status === "submitted") {
+    showResultScreen();
+  } else if (state.status === "active" && state.selectedQuestions.length > 0) {
+    resumeActiveExam();
+  } else {
+    document.getElementById("screen-login").classList.remove("hidden");
+  }
+});
+
+function bindUIEvents() {
+  document.getElementById("login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nama = document.getElementById("student-name").value.trim();
+    const kelas = document.getElementById("student-class").value;
+    const absen = document.getElementById("student-absen").value.trim();
+
+    if (!nama || !kelas || !absen) return;
+
+    state.student = { nama, kelas, absen };
+    state.attemptsUsed = 0;
+    startNewAttempt();
+  });
+
+  // Tombol Coba Lagi (jika percobaan < 3 dan belum tuntas)
+  document.getElementById("btn-retry-exam").addEventListener("click", () => {
+    if (state.attemptsUsed >= MAX_ATTEMPTS) {
+      alert("Kesempatan mencoba sudah habis (maksimal 3 kali).");
+      return;
+    }
+    const sisa = MAX_ATTEMPTS - state.attemptsUsed;
+    if (confirm(`Mulai percobaan ke-${state.attemptsUsed + 1} dari ${MAX_ATTEMPTS}? Soal akan diacak ulang.`)) {
+      startNewAttempt();
+    }
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.currentIndex > 0) {
+      state.currentIndex--;
+      saveState();
+      renderQuestion();
+    }
+  });
+
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.currentIndex < state.selectedQuestions.length - 1) {
+      state.currentIndex++;
+      saveState();
+      renderQuestion();
+    }
+  });
+
+  document.getElementById("chk-doubt").addEventListener("change", (e) => {
+    const qId = state.selectedQuestions[state.currentIndex].id;
+    state.doubts[qId] = e.target.checked;
+    saveState();
+    renderNavGrid();
+  });
+
+  document.getElementById("btn-submit-exam").addEventListener("click", () => {
+    const unanswered = state.selectedQuestions.filter(q => !isQuestionAnswered(q)).length;
+    const msg = unanswered > 0
+      ? `Masih ada ${unanswered} soal belum dijawab. Yakin ingin mengumpulkan percobaan ke-${state.attemptsUsed} sekarang?`
+      : `Apakah Anda yakin ingin mengumpulkan jawaban percobaan ke-${state.attemptsUsed} sekarang?`;
+    if (confirm(msg)) {
+      submitExam(false);
+    }
+  });
+
+  document.getElementById("btn-resume-fullscreen").addEventListener("click", () => {
+    document.getElementById("modal-warning").classList.add("hidden");
+    enterFullscreen();
+  });
+
+  document.getElementById("btn-teacher-unlock").addEventListener("click", () => {
+    document.getElementById("teacher-pin-input").value = "";
+    document.getElementById("modal-pin").classList.remove("hidden");
+  });
+
+  document.getElementById("btn-cancel-pin").addEventListener("click", () => {
+    document.getElementById("modal-pin").classList.add("hidden");
+  });
+
+  document.getElementById("btn-confirm-pin").addEventListener("click", () => {
+    const pin = document.getElementById("teacher-pin-input").value.trim();
+    if (pin === TEACHER_PIN) {
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    } else {
+      alert("PIN Guru salah!");
+    }
+  });
+}
+
+// ============================================================================
+// ANTI-CHEAT LISTENERS
+// ============================================================================
+function bindSecurityEvents() {
+  document.addEventListener("contextmenu", e => e.preventDefault());
+  document.addEventListener("copy", e => e.preventDefault());
+  document.addEventListener("cut", e => e.preventDefault());
+  document.addEventListener("paste", e => e.preventDefault());
+
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.key === "F12" ||
+      (e.ctrlKey && ["c", "v", "u", "s", "p", "a"].includes(e.key.toLowerCase())) ||
+      (e.ctrlKey && e.shiftKey && ["i", "j", "c"].includes(e.key.toLowerCase()))
+    ) {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state.status === "active" && !isSubmitting) {
+      registerViolation("Anda terdeteksi berpindah tab atau membuka aplikasi lain!");
+    }
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && state.status === "active" && !isSubmitting) {
+      registerViolation("Anda keluar dari mode Layar Penuh (Fullscreen)!");
+    }
+  });
+}
+
+function registerViolation(reason) {
+  state.violations++;
+  saveState();
+  playAlarmSound();
+
+  document.getElementById("violation-badge").textContent =
+    `${state.violations} / ${MAX_VIOLATIONS}`;
+
+  if (state.violations >= MAX_VIOLATIONS) {
+    document.getElementById("modal-warning").classList.add("hidden");
+    alert(`Batas pelanggaran terlampaui (3x). Percobaan ke-${state.attemptsUsed} otomatis dikumpulkan!`);
+    submitExam(true);
+  } else {
+    document.getElementById("warning-message").textContent = reason;
+    document.getElementById("warning-counter-text").textContent =
+      `Pelanggaran: ${state.violations} / ${MAX_VIOLATIONS}`;
+    document.getElementById("modal-warning").classList.remove("hidden");
+  }
+}
+
+// ============================================================================
+// RENDER SOAL & TIMER
+// ============================================================================
+function resumeActiveExam() {
+  document.getElementById("screen-login").classList.add("hidden");
+  document.getElementById("screen-result").classList.add("hidden");
+  document.getElementById("screen-exam").classList.remove("hidden");
+  document.getElementById("exam-hud").classList.remove("hidden");
+
+  document.getElementById("attempt-display").textContent =
+    `${state.attemptsUsed} / ${MAX_ATTEMPTS}`;
+  document.getElementById("student-mini-info").innerHTML =
+    `<strong>${state.student.nama}</strong><br>Kelas ${state.student.kelas} • Absen ${state.student.absen}<br><span style="color:#1e3a8a;font-weight:600;">Percobaan ke-${state.attemptsUsed} dari ${MAX_ATTEMPTS}</span>`;
+  document.getElementById("violation-badge").textContent =
+    `${state.violations} / ${MAX_VIOLATIONS}`;
+
+  startTimer();
+  renderNavGrid();
+  renderQuestion();
+}
+
+function startTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  const tick = () => {
+    const remaining = Math.max(0, Math.floor((state.endTime - Date.now()) / 1000));
+    const m = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const s = String(remaining % 60).padStart(2, "0");
+    document.getElementById("timer-display").textContent = `${m}:${s}`;
+
+    if (remaining <= 0 && state.status === "active") {
+      clearInterval(timerInterval);
+      submitExam(true);
+    }
+  };
+  tick();
+  timerInterval = setInterval(tick, 1000);
+}
+
+function isQuestionAnswered(q) {
+  const ans = state.answers[q.id];
+  if (!ans) return false;
+  if (q.type === "pg") return typeof ans === "string" && ans.length > 0;
+  if (q.type === "pgk") return Array.isArray(ans) && ans.length > 0;
+  if (q.type === "bs") return Array.isArray(ans) && ans.every(v => v === "B" || v === "S");
+  if (q.type === "jodoh") {
+    return q.leftItems.every(item => ans[item.id] && ans[item.id].length > 0);
+  }
+  return false;
+}
+
+function renderNavGrid() {
+  const grid = document.getElementById("nav-grid");
+  grid.innerHTML = "";
+  state.selectedQuestions.forEach((q, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "nav-btn";
+    btn.textContent = idx + 1;
+
+    if (idx === state.currentIndex) btn.classList.add("active");
+    if (state.doubts[q.id]) btn.classList.add("doubt");
+    else if (isQuestionAnswered(q)) btn.classList.add("answered");
+
+    btn.addEventListener("click", () => {
+      state.currentIndex = idx;
+      saveState();
+      renderQuestion();
+    });
+    grid.appendChild(btn);
+  });
+}
+
+function renderQuestion() {
+  const q = state.selectedQuestions[state.currentIndex];
+  const total = state.selectedQuestions.length;
+
+  document.getElementById("q-number-label").textContent = `Soal ${state.currentIndex + 1} dari ${total}`;
+  const typeMap = {
+    pg: "Pilihan Ganda",
+    pgk: "Pilihan Ganda Kompleks (Pilih > 1)",
+    bs: "Benar – Salah",
+    jodoh: "Menjodohkan"
+  };
+  document.getElementById("q-type-label").textContent = typeMap[q.type] || "Soal";
+  document.getElementById("q-stimulus").innerHTML = q.stimulus || "";
+  document.getElementById("q-text").innerHTML = q.question;
+  document.getElementById("chk-doubt").checked = !!state.doubts[q.id];
+
+  const container = document.getElementById("q-options");
+  container.innerHTML = "";
+
+  if (q.type === "pg") {
+    const current = state.answers[q.id] || "";
+    q.options.forEach(opt => {
+      const label = document.createElement("label");
+      label.className = "option-item";
+      label.innerHTML = `
+        <input type="radio" name="opt_${q.id}" value="${opt.id}" ${current === opt.id ? "checked" : ""} />
+        <span>${opt.text}</span>
+      `;
+      label.querySelector("input").addEventListener("change", () => {
+        state.answers[q.id] = opt.id;
+        saveState();
+        renderNavGrid();
+      });
+      container.appendChild(label);
+    });
+  } else if (q.type === "pgk") {
+    const current = Array.isArray(state.answers[q.id]) ? state.answers[q.id] : [];
+    q.options.forEach(opt => {
+      const label = document.createElement("label");
+      label.className = "option-item";
+      label.innerHTML = `
+        <input type="checkbox" value="${opt.id}" ${current.includes(opt.id) ? "checked" : ""} />
+        <span>${opt.text}</span>
+      `;
+      label.querySelector("input").addEventListener("change", (e) => {
+        let arr = Array.isArray(state.answers[q.id]) ? [...state.answers[q.id]] : [];
+        if (e.target.checked) {
+          if (!arr.includes(opt.id)) arr.push(opt.id);
+        } else {
+          arr = arr.filter(v => v !== opt.id);
+        }
+        state.answers[q.id] = arr;
+        saveState();
+        renderNavGrid();
+      });
+      container.appendChild(label);
+    });
+  } else if (q.type === "bs") {
+    const current = Array.isArray(state.answers[q.id])
+      ? state.answers[q.id]
+      : new Array(q.statements.length).fill("");
+
+    const table = document.createElement("table");
+    table.className = "matrix-table";
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th>Pernyataan</th>
+          <th class="center-cell">Benar</th>
+          <th class="center-cell">Salah</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    `;
+    const tbody = table.querySelector("tbody");
+
+    q.statements.forEach((stmt, idx) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${stmt}</td>
+        <td class="center-cell"><input type="radio" name="bs_${q.id}_${idx}" value="B" ${current[idx] === "B" ? "checked" : ""} /></td>
+        <td class="center-cell"><input type="radio" name="bs_${q.id}_${idx}" value="S" ${current[idx] === "S" ? "checked" : ""} /></td>
+      `;
+      tr.querySelectorAll("input").forEach(radio => {
+        radio.addEventListener("change", (e) => {
+          const updated = Array.isArray(state.answers[q.id])
+            ? [...state.answers[q.id]]
+            : new Array(q.statements.length).fill("");
+          updated[idx] = e.target.value;
+          state.answers[q.id] = updated;
+          saveState();
+          renderNavGrid();
+        });
+      });
+      tbody.appendChild(tr);
+    });
+    container.appendChild(table);
+  } else if (q.type === "jodoh") {
+    const current = typeof state.answers[q.id] === "object" && state.answers[q.id] !== null
+      ? state.answers[q.id]
+      : {};
+
+    q.leftItems.forEach(left => {
+      const row = document.createElement("div");
+      row.className = "match-row";
+
+      const select = document.createElement("select");
+      select.innerHTML = `<option value="">-- Pilih Pasangan --</option>` +
+        q.rightOptions.map(r =>
+          `<option value="${r.id}" ${current[left.id] === r.id ? "selected" : ""}>${r.text}</option>`
+        ).join("");
+
+      select.addEventListener("change", (e) => {
+        const updated = { ...(state.answers[q.id] || {}) };
+        updated[left.id] = e.target.value;
+        state.answers[q.id] = updated;
+        saveState();
+        renderNavGrid();
+      });
+
+      row.innerHTML = `<div>${left.text}</div>`;
+      row.appendChild(select);
+      container.appendChild(row);
+    });
+  }
+
+  document.getElementById("btn-prev").disabled = state.currentIndex === 0;
+  document.getElementById("btn-next").disabled = state.currentIndex === total - 1;
+  renderNavGrid();
+}
+
+// ============================================================================
+// PENGIRIMAN DATA KE GOOGLE APPS SCRIPT
+// ============================================================================
+async function submitExam(isAuto) {
+  if (isSubmitting) return;
+  isSubmitting = true;
+  if (timerInterval) clearInterval(timerInterval);
+
+  const btnSubmit = document.getElementById("btn-submit-exam");
+  btnSubmit.disabled = true;
+  btnSubmit.textContent = "Mengirim & Menghitung Nilai...";
+
+  const payload = {
+    nama: state.student.nama,
+    kelas: state.student.kelas,
+    absen: state.student.absen,
+    attempt: state.attemptsUsed,
+    violations: state.violations,
+    questionIds: state.selectedQuestions.map(q => q.id),
+    answers: state.answers
+  };
+
+  try {
+    const response = await fetch(GAS_WEB_APP_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    const resData = await response.json();
+
+    state.status = "submitted";
+    state.result = resData.ok
+      ? { score: resData.score, status: resData.status }
+      : { score: "Terkirim", status: "Menunggu Verifikasi Guru" };
+  } catch (err) {
+    state.status = "submitted";
+    state.result = {
+      score: "Tersimpan Lokal",
+      status: "Cek Koneksi / Hubungi Guru"
+    };
+  }
+
+  saveState();
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+  showResultScreen();
+}
+
+function showResultScreen() {
+  document.getElementById("screen-login").classList.add("hidden");
+  document.getElementById("screen-exam").classList.add("hidden");
+  document.getElementById("exam-hud").classList.add("hidden");
+  document.getElementById("screen-result").classList.remove("hidden");
+
+  if (state.student) {
+    document.getElementById("result-student-info").textContent =
+      `${state.student.nama} • Kelas ${state.student.kelas} • No. Absen ${state.student.absen}`;
+  }
+
+  document.getElementById("result-attempt-label").textContent =
+    `Nilai Percobaan Ke-${state.attemptsUsed} dari ${MAX_ATTEMPTS}`;
+
+  const btnRetry = document.getElementById("btn-retry-exam");
+  const lockNotice = document.getElementById("lock-notice-text");
+
+  if (state.result) {
+    document.getElementById("final-score-display").textContent = state.result.score;
+    const badge = document.getElementById("final-status-display");
+    badge.textContent = state.result.status;
+    badge.className = "status-badge " +
+      (state.result.status === "TUNTAS" ? "status-pass" : "status-fail");
+
+    const remainingAttempts = MAX_ATTEMPTS - state.attemptsUsed;
+    if (state.result.status === "TUNTAS") {
+      btnRetry.classList.add("hidden");
+      lockNotice.textContent = "Selamat! Anda telah mencapai KKTP (≥ 75). Perangkat ini dikunci dan sesi ujian selesai.";
+    } else if (remainingAttempts > 0) {
+      btnRetry.classList.remove("hidden");
+      btnRetry.textContent = `Coba Lagi (Sisa ${remainingAttempts} Kesempatan)`;
+      lockNotice.textContent = `Nilai belum mencapai KKTP (75). Anda masih memiliki ${remainingAttempts} kesempatan mengulang dengan paket soal acak baru.`;
+    } else {
+      btnRetry.classList.add("hidden");
+      lockNotice.textContent = "Seluruh 3 kesempatan percobaan telah digunakan. Perangkat ini terkunci (hubungi guru jika memerlukan reset).";
+    }
+  }
+}

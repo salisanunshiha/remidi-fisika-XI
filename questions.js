@@ -354,7 +354,7 @@ const QUESTION_BANK = [
       { id: "D", text: "Tinggi pantulan kedua bola bekel adalah 5 cm." },
       { id: "E", text: "Bola akhirnya akan berhenti memantul karena kehilangan energi mekanik di setiap pantulan." }
     ]
-  }
+  },
 // ================= MATERI 4: MOMEN GAYA & TORSI (XI26 - XI33) =================
   {
     id: "XI26",
@@ -747,3 +747,4 @@ const QUESTION_BANK = [
       { id: "E", text: "Alirannya selalu turbulen dan membentuk pusaran acak." }
     ]
   }
+  ];

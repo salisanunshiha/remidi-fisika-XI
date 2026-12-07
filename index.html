@@ -15,6 +15,10 @@
     </div>
     <div id="exam-hud" class="hud hidden">
       <div class="hud-item">
+        <span class="hud-label">Percobaan</span>
+        <span id="attempt-display" class="hud-value">1 / 3</span>
+      </div>
+      <div class="hud-item">
         <span class="hud-label">Sisa Waktu</span>
         <span id="timer-display" class="hud-value timer">45:00</span>
       </div>
@@ -35,9 +39,9 @@
         <strong>Tata Tertib &amp; Sistem Keamanan Ujian:</strong>
         <ul>
           <li>Jumlah soal: <strong>25 butir acak</strong> dari 50 bank soal (Waktu: <strong>45 menit</strong>).</li>
-          <li>Ujian berjalan dalam mode <strong>Layar Penuh (Fullscreen)</strong>.</li>
-          <li>Dilarang berpindah tab, membuka aplikasi lain, atau keluar dari layar penuh.</li>
-          <li>Pelanggaran tercatat otomatis dengan alarm suara. <strong>3 kali pelanggaran</strong> menyebabkan ujian otomatis dikumpulkan dan perangkat terkunci.</li>
+          <li>Kesempatan mengerjakan maksimal <strong>3 kali percobaan</strong>.</li>
+          <li>Ujian berjalan dalam mode <strong>Layar Penuh (Fullscreen)</strong>. Dilarang berpindah tab atau keluar layar penuh.</li>
+          <li><strong>3 kali pelanggaran</strong> dalam satu sesi menyebabkan sesi ujian tersebut otomatis dikumpulkan.</li>
         </ul>
       </div>
 
@@ -69,7 +73,7 @@
           </div>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-block">Mulai Ujian Remidi</button>
+        <button type="submit" class="btn btn-primary btn-block">Mulai Ujian Remidi (Percobaan 1 dari 3)</button>
       </form>
     </div>
   </main>
@@ -109,23 +113,30 @@
     </aside>
   </main>
 
-  <!-- SCREEN 3: HASIL & KUNCI PERANGKAT -->
+  <!-- SCREEN 3: HASIL & KONTROL PERCOBAAN -->
   <main id="screen-result" class="container hidden">
     <div class="card result-card">
-      <h2>Ujian Remidi Selesai</h2>
+      <h2>Hasil Ujian Remidi</h2>
       <p id="result-student-info" class="subtitle"></p>
 
       <div class="score-box">
-        <span class="score-label">Nilai Akhir Anda</span>
+        <span id="result-attempt-label" class="score-label">Nilai Percobaan Ke-1</span>
         <div id="final-score-display" class="score-number">-</div>
         <div id="final-status-display" class="status-badge">Menghitung...</div>
       </div>
 
-      <p class="lock-notice">
-        Perangkat ini telah dikunci untuk mencegah pengerjaan ulang. Kunci jawaban dan pembahasan tidak ditampilkan demi keamanan soal.
+      <p id="lock-notice-text" class="lock-notice">
+        Kunci jawaban dan pembahasan tidak ditampilkan demi keamanan soal.
       </p>
 
-      <button type="button" id="btn-teacher-unlock" class="btn btn-outline">Buka Kunci (Khusus Guru)</button>
+      <div style="display:flex; flex-direction:column; gap:10px; align-items:center;">
+        <button type="button" id="btn-retry-exam" class="btn btn-primary btn-block hidden">
+          Coba Lagi (Sisa Kesempatan)
+        </button>
+        <button type="button" id="btn-teacher-unlock" class="btn btn-outline">
+          Reset Perangkat (Khusus Guru)
+        </button>
+      </div>
     </div>
   </main>
 
@@ -143,7 +154,7 @@
   <div id="modal-pin" class="modal-backdrop hidden">
     <div class="modal-box">
       <h3>Otorisasi Guru</h3>
-      <p>Masukkan PIN Guru untuk mereset kunci perangkat ini:</p>
+      <p>Masukkan PIN Guru untuk mereset seluruh riwayat percobaan di perangkat ini:</p>
       <input type="password" id="teacher-pin-input" placeholder="Masukkan PIN Guru" />
       <div class="modal-actions">
         <button type="button" id="btn-cancel-pin" class="btn btn-secondary">Batal</button>
